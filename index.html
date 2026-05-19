@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FCPXML 자막 추출기</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --lime: #b8f07a;
+  --black: #111;
+  --mono: "DM Mono", "SF Mono", "Menlo", "Courier New", monospace;
+  --sans: -apple-system, "Apple SD Gothic Neo", "Pretendard", "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  background: #111;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  font-family: var(--sans);
+}
+
+.card {
+  background: var(--lime);
+  color: var(--black);
+  width: 100%;
+  max-width: 880px;
+  padding: 32px 40px 36px;
+  display: flex;
+  flex-direction: column;
+  min-height: 520px;
+}
+
+/* TOP BAR */
+.topbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 44px;
+}
+
+.topbar-left {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.topbar-left .sub {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  margin-left: 10px;
+  opacity: 0.5;
+}
+
+.topbar-right {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+}
+
+.speller-link {
+  text-decoration: none;
+  color: var(--black);
+  font-family: var(--mono);
+  font-size: 12px;
+  opacity: 0.6;
+  border-bottom: 1px solid transparent;
+  padding-bottom: 1px;
+  transition: opacity 0.15s, border-color 0.15s;
+}
+.speller-link:hover { opacity: 1; border-bottom-color: var(--black); }
+
+/* MAIN */
+.main { flex: 1; display: flex; flex-direction: column; }
+
+/* IDLE */
+.state-idle { display: flex; flex-direction: column; }
+
+.big-title {
+  font-family: var(--sans);
+  font-size: clamp(36px, 6vw, 60px);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  margin-bottom: 32px;
+}
+
+/* 탭 */
+.tab-row {
+  display: flex;
+  border-bottom: 1px solid rgba(0,0,0,0.15);
+  margin-bottom: 14px;
+}
+
+.tab-btn {
+  background: none;
+  border: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 8px 16px 9px;
+  cursor: pointer;
+  color: var(--black);
+  opacity: 0.38;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: opacity 0.15s;
+}
+.tab-btn.active {
+  opacity: 1;
+  border-bottom-color: var(--black);
+}
+
+.tab-hint {
+  font-family: var(--mono);
+  font-size: 11px;
+  opacity: 0.38;
+  margin-bottom: 14px;
+  line-height: 1.6;
+}
+
+/* DROP ZONE */
+.drop-zone {
+  border: 1.5px dashed rgba(0,0,0,0.25);
+  padding: 36px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  margin-bottom: 14px;
+}
+.drop-zone:hover, .drop-zone.over {
+  border-color: rgba(0,0,0,0.6);
+  background: rgba(0,0,0,0.03);
+}
+
+.drop-main {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+.drop-sub {
+  font-family: var(--mono);
+  font-size: 11px;
+  opacity: 0.38;
+}
+
+#fileInput  { display: none; }
+#folderInput { display: none; }
+
+.file-tag {
+  display: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  background: rgba(0,0,0,0.08);
+  padding: 9px 14px;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.file-tag.show { display: flex; }
+.file-tag .fn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-tag .fs { opacity: 0.38; }
+
+.error-line {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #900;
+  display: none;
+  margin-bottom: 12px;
+}
+.error-line.show { display: block; }
+
+.extract-btn {
+  align-self: flex-start;
+  background: var(--black);
+  color: var(--lime);
+  border: none;
+  padding: 13px 30px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.07em;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.extract-btn:hover { opacity: 0.78; }
+.extract-btn:disabled { opacity: 0.2; cursor: not-allowed; }
+
+/* RESULT */
+.state-result { display: none; flex-direction: column; }
+.state-result.show { display: flex; }
+
+.result-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.result-big {
+  font-family: var(--sans);
+  font-size: clamp(30px, 5vw, 50px);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.result-meta {
+  font-family: var(--mono);
+  font-size: 11px;
+  opacity: 0.38;
+}
+
+.divider {
+  border: none;
+  border-top: 1px solid rgba(0,0,0,0.11);
+  margin: 16px 0 14px;
+}
+
+.result-scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  margin-bottom: 22px;
+}
+.result-scroll::-webkit-scrollbar { width: 3px; }
+.result-scroll::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); }
+
+.result-list { list-style: none; }
+.result-item {
+  display: flex;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(0,0,0,0.07);
+  align-items: flex-start;
+}
+.r-num {
+  font-family: var(--mono);
+  font-size: 10px;
+  opacity: 0.27;
+  min-width: 22px;
+  padding-top: 2px;
+}
+.r-text {
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.result-btns { display: flex; align-items: center; gap: 16px; }
+
+.btn-copy {
+  background: var(--black);
+  color: var(--lime);
+  border: none;
+  padding: 12px 28px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.07em;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.btn-copy:hover { opacity: 0.78; }
+
+.btn-reset {
+  background: none;
+  border: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.32;
+  text-decoration: underline;
+}
+.btn-reset:hover { opacity: 0.6; }
+
+/* BOTTOM BAR */
+.bottombar {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(0,0,0,0.1);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.bottom-links { display: flex; gap: 20px; }
+
+.bottom-link {
+  text-decoration: none;
+  color: var(--black);
+  font-family: var(--mono);
+  font-size: 11px;
+  opacity: 0.5;
+  border-bottom: 1px solid transparent;
+  padding-bottom: 1px;
+  transition: opacity 0.15s, border-color 0.15s;
+}
+.bottom-link:hover { opacity: 1; border-bottom-color: var(--black); }
+
+.byline {
+  font-family: var(--mono);
+  font-size: 10px;
+  opacity: 0.3;
+  letter-spacing: 0.07em;
+}
+</style>
+</head>
+<body>
+
+<div class="card">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="topbar-left">
+      FCPXML<span class="sub">( 자막 추출기 )</span>
+    </div>
+    <div class="topbar-right">
+      <a class="speller-link" href="https://search.naver.com/search.naver?sm=tab_hty.top&where=nexearch&ssc=tab.nx.all&query=%EB%A7%9E%EC%B6%A4%EB%B2%95%EA%B2%80%EC%82%AC%EA%B8%B0&oquery=%EB%A7%9E%EC%B6%A4%EB%B2%95%EA%B2%80%EC%82%AC%EA%B8%B0&tqi=jlYzxwqosZy4kNFGZs4-334253&ackey=7dob47kn" target="_blank">네이버 맞춤법</a>
+      <a class="speller-link" href="https://nara-speller.co.kr/speller/" target="_blank">바른한글</a>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- IDLE -->
+    <div class="state-idle" id="stateIdle">
+      <div class="big-title">파이널컷 자막,<br>텍스트만 뽑기.</div>
+
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept=".fcpxml,.xml">
+        <div class="drop-main">파일 드래그 또는 클릭해서 선택</div>
+        <div class="drop-sub">.fcpxml 파일 지원</div>
+      </div>
+
+      <div class="file-tag" id="fileTag">
+        <span id="fileIcon">📄</span>
+        <span class="fn" id="fileName"></span>
+        <span class="fs" id="fileSize"></span>
+      </div>
+
+      <div class="error-line" id="errorLine"></div>
+
+      <button class="extract-btn" id="extractBtn" disabled>텍스트 추출 →</button>
+    </div>
+
+    <!-- RESULT -->
+    <div class="state-result" id="stateResult">
+      <div class="result-top">
+        <div class="result-big">추출 완료.</div>
+        <div class="result-meta" id="resultMeta"></div>
+      </div>
+      <hr class="divider">
+      <div class="result-scroll">
+        <ul class="result-list" id="resultList"></ul>
+      </div>
+      <div class="result-btns">
+        <button class="btn-copy" id="copyBtn">전체 복사</button>
+        <button class="btn-reset" id="resetBtn">← 다시 하기</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <div class="bottombar">
+    <div class="byline">by. JINNY &nbsp;·&nbsp; 0519.ver</div>
+  </div>
+
+</div>
+
+<script>
+const dropZone    = document.getElementById('dropZone');
+const fileInput   = document.getElementById('fileInput');
+const fileTag     = document.getElementById('fileTag');
+const fileIcon    = document.getElementById('fileIcon');
+const fileName    = document.getElementById('fileName');
+const fileSize    = document.getElementById('fileSize');
+const extractBtn  = document.getElementById('extractBtn');
+const errorLine   = document.getElementById('errorLine');
+const stateIdle   = document.getElementById('stateIdle');
+const stateResult = document.getElementById('stateResult');
+const resultList  = document.getElementById('resultList');
+const resultMeta  = document.getElementById('resultMeta');
+const copyBtn     = document.getElementById('copyBtn');
+const resetBtn    = document.getElementById('resetBtn');
+
+let selectedFile = null;
+let texts = [];
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) loadFile(e.target.files[0]);
+});
+
+function loadFile(f) {
+  if (!f.name.match(/\.(fcpxml|xml)$/i)) { err('⚠ .fcpxml 파일만 가능해요.'); return; }
+  selectedFile = f;
+  fileIcon.textContent = '📄';
+  fileName.textContent = f.name;
+  fileSize.textContent = fmt(f.size);
+  fileTag.classList.add('show');
+  extractBtn.disabled = false;
+  clearErr();
+}
+
+function fmt(b) {
+  if (b < 1024) return b + 'B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + 'KB';
+  return (b / 1048576).toFixed(1) + 'MB';
+}
+
+extractBtn.addEventListener('click', () => {
+  if (!selectedFile) return;
+  const r = new FileReader();
+  r.onload = e => parse(e.target.result);
+  r.readAsText(selectedFile, 'UTF-8');
+});
+
+function parse(xml) {
+  clearErr();
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  if (doc.querySelector('parsererror')) { err('⚠ XML 파싱 오류. 파일을 확인해주세요.'); return; }
+
+  const seen = new Set();
+  texts = [];
+
+  doc.querySelectorAll('text').forEach(el => {
+    let s = '';
+    el.childNodes.forEach(n => {
+      if (n.nodeType === Node.TEXT_NODE) s += n.textContent;
+      else if (n.nodeName === 'text-style') s += n.textContent;
+    });
+    s = s.trim().replace(/\s+/g, ' ');
+    if (s && !seen.has(s)) { seen.add(s); texts.push(s); }
+  });
+
+  if (!texts.length) { err('⚠ 텍스트를 찾을 수 없어요. 타이틀 자막이 있는 파일인지 확인해주세요.'); return; }
+  showResult();
+}
+
+function showResult() {
+  resultList.innerHTML = '';
+  let chars = 0;
+  texts.forEach((t, i) => {
+    chars += t.length;
+    const li = document.createElement('li');
+    li.className = 'result-item';
+    li.innerHTML = `<span class="r-num">${String(i+1).padStart(2,'0')}</span><span class="r-text">${esc(t)}</span>`;
+    resultList.appendChild(li);
+  });
+  resultMeta.textContent = `${texts.length}개 · ${chars}자`;
+  stateIdle.style.display = 'none';
+  stateResult.classList.add('show');
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+copyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(texts.join('\n')).then(() => {
+    const o = copyBtn.textContent;
+    copyBtn.textContent = '복사됨 ✓';
+    setTimeout(() => copyBtn.textContent = o, 1400);
+  });
+});
+
+resetBtn.addEventListener('click', () => {
+  selectedFile = null;
+  texts = [];
+  fileTag.classList.remove('show');
+  extractBtn.disabled = true;
+  fileInput.value = '';
+  stateResult.classList.remove('show');
+  stateIdle.style.display = '';
+  clearErr();
+});
+
+function err(m) { errorLine.textContent = m; errorLine.classList.add('show'); }
+function clearErr() { errorLine.classList.remove('show'); }
+</script>
+</body>
+</html>
