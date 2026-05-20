@@ -441,12 +441,14 @@ function parse(xml) {
   texts = [];
 
   doc.querySelectorAll('text').forEach(el => {
-    let s = '';
+    // 각 text-style 조각을 strip() 후 바로 이어붙임
+    // 파이널컷이 스타일 경계마다 태그를 쪼개서 ' 다' 처럼 앞뒤 공백이 생기는 문제 해결
+    let parts = [];
     el.childNodes.forEach(n => {
-      if (n.nodeType === Node.TEXT_NODE) s += n.textContent;
-      else if (n.nodeName === 'text-style') s += n.textContent;
+      if (n.nodeType === Node.TEXT_NODE) parts.push(n.textContent.trim());
+      else if (n.nodeName === 'text-style') parts.push(n.textContent.trim());
     });
-    s = s.trim().replace(/\s+/g, ' ');
+    let s = parts.join('').trim();
     if (s && !seen.has(s)) { seen.add(s); texts.push(s); }
   });
 
